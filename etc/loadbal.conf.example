@@ -1,0 +1,45 @@
+# xen-loadbal configuration. Install as /etc/xen-loadbal/loadbal.conf
+# (root-owned, not group/world-writable). Sourced as bash; every value can
+# also be overridden from the environment or the command line.
+
+# --- Pool topology -------------------------------------------------------
+# Servers are numbered 1..SERVER_COUNT and their XCP host name-labels are
+# HOST_PREFIX followed by the number (server1, server2, ...). Overloaded guests
+# move to SERVER_ID+1, idle guests are consolidated onto SERVER_ID-1.
+SERVER_ID=1
+SERVER_COUNT=2
+HOST_PREFIX=server
+MIGRATION_ENABLED=1
+
+# --- Timing (seconds) ----------------------------------------------------
+INTERVAL=30          # between balancing passes
+SAMPLE_SECONDS=2     # CPU measurement window
+SETTLE_SECONDS=3     # wait after scaling before re-measuring
+SCALE_ATTEMPTS=2     # scaling steps tried before migrating (high/low bands)
+
+# --- CPU (utilisation as % of the guest's credit-scheduler cap) ----------
+CPU_HIGH=70
+CPU_CRITICAL=95
+CPU_LOW=10
+CPU_STEP_HIGH=10     # grow cap by this % in the high band
+CPU_STEP_CRITICAL=20 # grow cap by this % when critical (one step, then migrate)
+CPU_STEP_LOW=20      # shrink cap by this % when idle
+CPU_CAP_MIN=10       # xl cap units: 100 = one physical CPU
+CPU_CAP_MAX=100
+# Cap to apply to uncapped (cap=0) guests so they can be balanced.
+# 0 leaves uncapped guests alone (their CPU is not balanced).
+CPU_CAP_INITIAL=0
+
+# --- RAM (% of memory-actual used inside the guest; needs guest tools) ---
+RAM_HIGH=70
+RAM_CRITICAL=95
+RAM_LOW=10
+RAM_STEP_HIGH=20
+RAM_STEP_CRITICAL=40
+RAM_STEP_LOW=20
+
+# --- Operations ----------------------------------------------------------
+LOG_LEVEL=info                       # debug | info | warn | error
+DRY_RUN=0                            # 1 = log actions without applying them
+METRICS_FILE=                        # e.g. /var/log/xen-loadbal/metrics.csv
+LOCK_FILE=/run/xen-loadbal.lock

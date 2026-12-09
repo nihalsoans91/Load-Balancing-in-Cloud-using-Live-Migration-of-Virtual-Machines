@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Minimal fake of the XCP/XenServer `xe` CLI, backed by files in $MOCK_STATE:
+#   hosts/<name-label>          -> host uuid
+#   vms/<uuid>/<param-name>     -> parameter value (plus resident-on, mem-used-kib)
+set -euo pipefail
+S=${MOCK_STATE:?MOCK_STATE not set}
+echo "xe $*" >>"$S/calls.log"
+
+cmd=$1
+shift
+declare -A a=()
+for arg; do
+    case $arg in
+        --minimal) a[minimal]=1 ;;
+        *=*) a[${arg%%=*}]=${arg#*=} ;;
+    esac
+done
+p() { cat "$S/vms/$1/$2"; }
+
+case $cmd in
+    host-list)
+        f="$S/hosts/${a[name-label]}"
+        if [[ -f $f ]]; then cat "$f"; else echo; fi ;;
+    vm-list)
+        out=()
+        for d in "$S"/vms/*/; do
+            [[ -d $d ]] || continue
+            u=$(basename "$d")
+            [[ $(p "$u" resident-on) == "${a[resident-on]}" ]] && out+=("$u")
+        done
+        (IFS=,; echo "${out[*]}") ;;
+    vm-param-get)
+        f="$S/vms/${a[uuid]}/${a[param-name]}"
+        [[ -f $f ]] || { echo "unknown param ${a[param-name]}" >&2; exit 1; }
+        cat "$f" ;;
+    vm-data-source-query)
+        u=${a[uuid]}
+        [[ ${a[data-source]} == memory_internal_free && -f $S/vms/$u/mem-used-kib ]] \
+            || { echo "data source not available" >&2; exit 1; }
+        echo "$(( $(p "$u" memory-actual) / 1024 - $(p "$u" mem-used-kib) )).000000" ;;
+    vm-memory-dynamic-range-set)
+        u=${a[uuid]}
+        echo "${a[min]}" >"$S/vms/$u/memory-dynamic-min"
+        echo "${a[max]}" >"$S/vms/$u/memory-dynamic-max"
+        echo "${a[max]}" >"$S/vms/$u/memory-actual" ;;
+    vm-migrate)
+        echo "${a[host-uuid]}" >"$S/vms/${a[uuid]}/resident-on" ;;
+    *)
+        echo "mock xe: unsupported command $cmd" >&2
+        exit 1 ;;
+esac

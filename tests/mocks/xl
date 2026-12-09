@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Minimal fake of `xl`, backed by $MOCK_STATE/vms/<uuid>/{dom-id,cap,cpu-pct,cpu-time}.
+# Each `xl list` call advances the domain's CPU time by cpu-pct hundredths of a
+# second, i.e. cpu-pct % of one CPU over a 1-second sample.
+set -euo pipefail
+S=${MOCK_STATE:?MOCK_STATE not set}
+echo "xl $*" >>"$S/calls.log"
+
+dir_for() {
+    local d
+    for d in "$S"/vms/*/; do
+        [[ $(cat "$d/dom-id") == "$1" ]] && { echo "$d"; return; }
+    done
+    echo "domain $1 not found" >&2
+    exit 1
+}
+
+case $1 in
+    list)
+        d=$(dir_for "$2")
+        t=$(( $(cat "$d/cpu-time" 2>/dev/null || echo 0) + $(cat "$d/cpu-pct") ))
+        echo "$t" >"$d/cpu-time"
+        printf 'Name                                        ID   Mem VCPUs\tState\tTime(s)\n'
+        printf '%-40s %5s  1024     1     -b----  %d.%02d\n' "$(cat "$d/name-label")" "$2" $((t / 100)) $((t % 100)) ;;
+    sched-credit)
+        [[ $2 == -d ]] || { echo "mock xl: expected -d" >&2; exit 1; }
+        d=$(dir_for "$3")
+        if [[ ${4:-} == -c ]]; then
+            echo "$5" >"$d/cap"
+        else
+            printf 'Name                                ID Weight  Cap\n'
+            printf '%-32s %5s    256 %4s\n' "$(cat "$d/name-label")" "$3" "$(cat "$d/cap")"
+        fi ;;
+    *)
+        echo "mock xl: unsupported command $1" >&2
+        exit 1 ;;
+esac

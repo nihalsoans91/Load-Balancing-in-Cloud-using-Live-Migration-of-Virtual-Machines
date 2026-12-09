@@ -1,0 +1,19 @@
+[Unit]
+Description=Xen load balancer (resource scaling and live migration)
+Documentation=https://github.com/nihalsoans91/Load-Balancing-in-Cloud-using-Live-Migration-of-Virtual-Machines
+After=network-online.target xapi.service
+Wants=network-online.target
+Requires=xapi.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/xen-loadbal --config /etc/xen-loadbal/loadbal.conf
+Restart=on-failure
+RestartSec=10
+# xe/xl need root in dom0; restrict what else the service can touch.
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
